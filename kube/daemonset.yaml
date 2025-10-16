@@ -1,0 +1,48 @@
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: quic-proxy
+  namespace: cs4220
+  labels: &labels
+    app: cs4220
+spec:
+  selector:
+    matchLabels: *labels
+  template:
+    metadata:
+      labels: *labels
+    spec:
+      securityContext:
+        runAsUser: 101 # nginx user
+        runAsGroup: 101 # nginx user
+        fsGroup: 101 # nginx user
+        fsGroupChangePolicy: Always
+      volumes:
+        - name: config
+          configMap:
+            name: quic-proxy
+            items:
+              - key: nginx.conf
+                path: nginx.conf
+        - name: tmp
+          emptyDir:
+            medium: Memory
+        - name: tymur999-com-tls
+          secret:
+            secretName: tymur999-com-tls
+      containers:
+        - name: nginx
+          image: nginx:latest
+          ports:
+            - containerPort: 8443
+              name: quic
+              protocol: UDP
+          securityContext:
+            readOnlyRootFilesystem: false
+          volumeMounts:
+            - name: config
+              mountPath: /etc/nginx
+            - name: tmp
+              mountPath: /tmp
+            - name: tymur999-com-tls
+              mountPath: /etc/nginx/certs

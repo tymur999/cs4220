@@ -1,0 +1,70 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: quic-proxy
+  namespace: cs4220
+  labels:
+    app: cs4220
+data:
+  nginx.conf: |
+      worker_processes auto;
+      error_log /tmp/logs/error.log notice;
+      pid /tmp/nginx.pid;
+      user nginx;
+
+      events {
+          use epoll;
+      }
+
+      http {
+          log_format quic '$remote_addr - $remote_user [$time_local] '
+                          '"$request" $status $body_bytes_sent '
+                          '"$http_referer" "$http_user_agent" "$http3"';
+          access_log /tmp/logs/access.log quic;
+
+          
+          
+          server {
+              listen 8443 quic reuseport;
+              listen 8443 ssl reuseport;
+              
+              # QUIC requires TLSv1.3
+              ssl_protocols       TLSv1.3;
+              ssl_certificate     certs/tls.crt;
+              ssl_certificate_key certs/tls.key;
+              ssl_session_cache   shared:SSL:10m;
+              ssl_certificate_compression on;
+              ssl_early_data on;
+              ssl_session_timeout 10m;
+              ssl_buffer_size 4k;
+    
+              client_body_buffer_size 1k;
+              client_body_temp_path /tmp/client;
+              proxy_temp_path /tmp/proxy;
+
+              proxy_request_buffering off;
+              proxy_buffering off;
+
+              location / {
+                  add_header Last-Modified $date_gmt;
+                  add_header Cache-Control 'no-store, no-cache';
+                  if_modified_since off;
+                  expires off;
+                  etag off;
+                  proxy_set_header Early-Data $ssl_early_data;
+                  # used to advertise the availability of HTTP/3
+                  add_header Alt-Svc 'h3=":8443"; ma=86400';
+                  proxy_pass quic://$http_host:$port;
+              }
+          }
+      }
+      #              http3 on;
+      #              http3_hq on;
+      #              http3_stream_buffer_size 0;
+      #              quic_bpf on;
+      #              # To enable GSO (Generic Segmentation Offloading)
+      #              quic_gso on;
+      #              # enable address validation
+      #              quic_retry on;
+      # for better compatibility it's recommended
+      # to use the same port for http/3 and https
